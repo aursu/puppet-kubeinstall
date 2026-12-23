@@ -14,14 +14,38 @@
 # @param install_extfs
 #   Whether to install e2fsprogs or not (to manage ext4 file system)
 #
+# @param node_label
+#   Optional Kubernetes label key (for example `example.com/lvmd`). When set, the
+#   host exports a `kubeinstall::node::label` resource that sets this label to
+#   `true` on its Node object. The controller collects it (see
+#   `kubeinstall::cluster`) and applies it with kubectl, for workers and for
+#   itself alike. Lets the TopoLVM node DaemonSet select exactly the nodes that run
+#   lvmd (`node.nodeSelector` in the TopoLVM Helm chart) instead of excluding every
+#   control-plane node, so a controller that also runs workloads can serve TopoLVM
+#   volumes. Requires PuppetDB (exported resources).
+#
+# @param cluster_name
+#   Cluster name, the tag the controller collects node labels by.
+#
+# @param node_name
+#   Name of the Node object to label.
+#
 # @example
 #   include kubeinstall::topolvm::lvmd
+#
+# @example Label the node for a TopoLVM node DaemonSet that selects by label
+#   class { 'kubeinstall::topolvm::lvmd':
+#     node_label => 'example.com/lvmd',
+#   }
 class kubeinstall::topolvm::lvmd (
   String $version = $kubeinstall::lvmd_version,
   Array[Kubeinstall::TopoLVMDeviceClass] $device_classes = [],
   Stdlib::Unixpath $socket_name = '/run/topolvm/lvmd.sock',
   Boolean $install_xfs = true,
   Boolean $install_extfs = true,
+  Optional[Pattern[/\A([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*\/)?[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?\z/]] $node_label = undef,
+  String $cluster_name = $kubeinstall::cluster_name,
+  Stdlib::Fqdn $node_name = $kubeinstall::node_name,
 ) {
   $archive      = "lvmd-${version}.tar.gz"
   $source       = "https://github.com/topolvm/topolvm/releases/download/v${version}/lvmd-${version}.tar.gz"
@@ -130,5 +154,16 @@ class kubeinstall::topolvm::lvmd (
     content => file("${module_name}/topolvm/systemd/lvmd.service"),
     enable  => true,
     active  => true,
+  }
+
+  # Same title format as the worker node labels of kubeinstall::cluster, so the
+  # controller collects it with them.
+  if $node_label {
+    @@kubeinstall::node::label { "${node_name}/${node_label}":
+      key       => $node_label,
+      value     => 'true',
+      node_name => $node_name,
+      tag       => $cluster_name,
+    }
   }
 }
