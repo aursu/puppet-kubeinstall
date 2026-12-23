@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## Release 0.54.0
+
+**Features**
+
+* **New parameter `kubeinstall::topolvm::lvmd::node_label`** - an optional Kubernetes label key. When set, the host exports a `kubeinstall::node::label` resource that sets this label to `true` on its Node; the controller collects it together with the worker node labels (`kubeinstall::cluster`) and applies it with kubectl, its own Node included.
+* **Why:** the TopoLVM Helm chart keeps its node DaemonSet off every control-plane node by default (`node.affinity`: `node-role.kubernetes.io/control-plane` DoesNotExist). A controller without a taint that also runs workloads, and runs lvmd, then never gets the CSI node plugin, so it cannot mount TopoLVM volumes - and a worker that is later joined as a control plane loses the plugin as soon as it gets the control-plane label. With the label, the chart can select by `node.nodeSelector` exactly the nodes where lvmd runs.
+* The key is validated as a Kubernetes label key (optional DNS prefix, `/`, name). Default `undef`: nothing is exported, behaviour unchanged. Requires PuppetDB (exported resources).
+
 ## Release 0.53.0
 
 **Features**
